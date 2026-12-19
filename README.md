@@ -6,19 +6,19 @@ A local-first Windows desktop workspace for projects, project memory, coding-age
 
 - Electron desktop shell with renderer sandboxing, context isolation, and a narrow preload bridge.
 - SQLite project registry, project brain, local agent conversations, and activity history.
-- Open existing project folders and browse files without leaving the workspace.
+- Open existing project folders, browse files, rename project labels, and unlink projects without deleting their folders.\n- Read and edit existing text files under project path checks.
 - Read and edit existing text files up to 2 MB. Edits check for external changes before writing.
 - Native-confirmed terminal commands, with long-running process output and stop support.
 - Git status and diff, explicit local commit confirmation, and explicit push-to-origin confirmation.
 - Official Antigravity CLI ACP adapter: real agent messages, tool progress, cancellation, local transcript persistence, project brain and recent conversation context.
-- Native permission prompts for ACP tool approval requests.
+- Native permission prompts for ACP tool approval requests.\n- Attach text files, documents, and images through ACP resource links; images are embedded only when the agent advertises image support.\n- Start Expo development servers from the terminal and review their real process output.
 - Portable `PROJECT_HANDOFF.md` export.
 - NSIS Windows installer configuration.
 
 ## Set up on Windows
 
 1. Install Node.js 20 or newer, Git for Windows, and the official Antigravity CLI.
-2. In PowerShell, sign in to Antigravity once using its official CLI flow. The documented personal Google account flow is `agy acp --login`. Confirm `agy acp --help` works.
+2. In PowerShell, sign in to Antigravity once using its [official CLI flow](https://antigravity.google/docs/cli/acp/). For a personal Google account, run `agy acp --login`. Confirm `agy acp --help` works.
 3. In this repository, run:
 
    ```powershell
@@ -32,7 +32,7 @@ To build a Windows NSIS installer on Windows, run `npm run dist`. The installer 
 
 ## Provider boundaries
 
-Antigravity uses the official ACP interface documented by Google. It uses the CLI's existing sign-in and permissions; AI Hub Codex does not extract or store Google credentials. This first adapter starts a new provider session on each connection and reconstructs context from the locally saved conversation and project brain.
+Antigravity uses the [official ACP interface](https://antigravity.google/docs/cli/acp/) documented by Google. It uses the CLI's existing sign-in and permissions; AI Hub Codex does not extract or store Google credentials. This first adapter starts a new provider session on each connection and reconstructs context from the locally saved conversation and project brain.
 
 Google's consumer Gemini app does not expose a supported way for this independent app to use a Google AI Pro consumer subscription. The Gemini API is a separate product and is not used as a substitute here. No Gemini API key or paid inference API is required or claimed to work.
 
@@ -49,4 +49,4 @@ Multiple independent Google account sessions, account quota reporting, Gemini co
 
 ## Verification
 
-Run unit tests with `npm test`. Run `npm run dist` on Windows to produce the installer. See [the implementation roadmap](docs/ROADMAP.md) for remaining capabilities and provider limitations.
+`npm test` passed 4 local tests for ACP framing and renderer element references. The source JavaScript syntax and package JSON were checked. Dependency installation stalled in this environment because it could not reach package hosts, so the Electron app and installer were not launched or built. On Windows with network access, run `npm install`, `npm test`, and `npm run dist`. See [the implementation roadmap](docs/ROADMAP.md) for remaining capabilities and provider limitations.
