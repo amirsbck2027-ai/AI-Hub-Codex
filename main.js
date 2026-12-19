@@ -125,7 +125,7 @@ ipcMain.handle('agent:start', async (_event, projectId) => {
     }
   });
   agent.on('log', text => win?.webContents.send('agent:event', { projectId, type: 'log', text }));
-  agent.on('exit', text => win?.webContents.send('agent:event', { projectId, type: 'error', text }));
+  agent.on('exit', text => { agents.delete(projectId); win?.webContents.send('agent:event', { projectId, type: 'error', text }); });
   agent.on('error', error => win?.webContents.send('agent:event', { projectId, type: 'error', text: error.message }));
   try {
     await agent.start();
