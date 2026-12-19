@@ -38,12 +38,12 @@ function resolveProjectPath(project, relativePath, allowRoot = false) {
   const root = fs.realpathSync(project.root);
   const target = path.resolve(root, relativePath || '.');
   const relative = path.relative(root, target);
-  if ((!allowRoot && !relative) || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+  if ((!allowRoot && !relative) || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
     throw new Error('Path must stay inside the selected project.');
   }
   const real = fs.realpathSync(target);
   const realRelative = path.relative(root, real);
-  if ((!allowRoot && !realRelative) || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
+  if ((!allowRoot && !realRelative) || realRelative === '..' || realRelative.startsWith('..' + path.sep) || path.isAbsolute(realRelative)) {
     throw new Error('Project symlinks cannot expose files outside the selected folder.');
   }
   return { root, target: real };
@@ -176,14 +176,14 @@ function attachmentMime(file) {
   return ({ '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.webp':'image/webp',
     '.pdf':'application/pdf', '.txt':'text/plain', '.md':'text/markdown', '.json':'application/json', '.js':'text/javascript',
     '.ts':'text/typescript', '.tsx':'text/typescript', '.jsx':'text/javascript', '.py':'text/x-python', '.html':'text/html',
-    '.css':'text/css', '.csv':'text/csv' })[ext] || 'application/octet-stream';
+    '.css':'text/css', '.csv':'text/csv', '.docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document', '.xlsx':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.rtf':'application/rtf', '.xml':'application/xml', '.yaml':'text/yaml', '.yml':'text/yaml' })[ext] || 'application/octet-stream';
 }
 ipcMain.handle('agent:attachments:choose', async (_event, projectId) => {
   const project = getProject(projectId);
   const result = await dialog.showOpenDialog(win, {
     title: 'Attach files to this agent message', defaultPath: project.root,
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Supported files', extensions: ['png','jpg','jpeg','gif','webp','pdf','txt','md','json','js','ts','tsx','jsx','py','html','css','csv'] }]
+    filters: [{ name: 'Supported files', extensions: ['png','jpg','jpeg','gif','webp','pdf','txt','md','json','js','ts','tsx','jsx','py','html','css','csv','docx','xlsx','pptx','rtf','xml','yaml','yml'] }]
   });
   if (result.canceled) return [];
   if (result.filePaths.length > 10) throw new Error('Attach up to 10 files at a time.');
@@ -267,7 +267,7 @@ ipcMain.handle('agent:start', async (_event, projectId) => {
   }
 });
 ipcMain.handle('agent:send', async (_event, { projectId, text, attachments = [] }) => {
-  if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
+  if (!Array.isArray(attachments)) throw new Error('Invalid attachment list.');\n  if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
   const project = getProject(projectId), agent = agents.get(projectId);
   if (!agent) throw new Error('Connect Antigravity for this project first.');
   const brain = db.prepare('SELECT content FROM project_brain WHERE project_id=?').get(projectId)?.content || '';
