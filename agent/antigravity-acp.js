@@ -54,6 +54,7 @@ class AntigravityACP extends EventEmitter {
       }).then(result => {
         if (result.protocolVersion !== 1) throw new Error('Antigravity ACP returned unsupported protocol version ' + result.protocolVersion);
         this.capabilities = result.agentCapabilities || {};
+        this.info = result.agentInfo || null;
         if (this.restoreSessionId && this.capabilities.loadSession) {\n          this.sessionId = this.restoreSessionId;\n          return this.request('session/load', { sessionId: this.sessionId, cwd: this.cwd, mcpServers: [] });\n        }\n        return this.request('session/new', { cwd: this.cwd, mcpServers: [] });
       }).then(result => {
         this.sessionId = this.sessionId || result.sessionId;
@@ -74,7 +75,7 @@ class AntigravityACP extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error('Antigravity ACP request timed out: ' + method));
-      }, 120000);
+      }, 1800000);
       this.pending.set(id, {
         resolve: value => { clearTimeout(timer); resolve(value); },
         reject: error => { clearTimeout(timer); reject(error); }
@@ -84,7 +85,7 @@ class AntigravityACP extends EventEmitter {
     });
   }
 
-  notify(method, params) {
+  respond(id, result) {\n    this._write({ jsonrpc: '2.0', id, result });\n  }\n\n  notify(method, params) {
     this._write({ jsonrpc: '2.0', method, params });
   }
 
