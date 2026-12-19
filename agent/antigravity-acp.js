@@ -2,10 +2,11 @@ const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
 
 class AntigravityACP extends EventEmitter {
-  constructor({ executable = 'agy', cwd }) {
+  constructor({ executable = 'agy', cwd, restoreSessionId = null }) {
     super();
     this.executable = executable;
     this.cwd = cwd;
+    this.restoreSessionId = restoreSessionId;
     this.proc = null;
     this.nextId = 1;
     this.pending = new Map();
@@ -53,7 +54,7 @@ class AntigravityACP extends EventEmitter {
       }).then(result => {
         if (result.protocolVersion !== 1) throw new Error('Antigravity ACP returned unsupported protocol version ' + result.protocolVersion);
         this.capabilities = result.agentCapabilities || {};
-        return this.request('session/new', { cwd: this.cwd, mcpServers: [] });
+        if (this.restoreSessionId && this.capabilities.loadSession) {\n          this.sessionId = this.restoreSessionId;\n          return this.request('session/load', { sessionId: this.sessionId, cwd: this.cwd, mcpServers: [] });\n        }\n        return this.request('session/new', { cwd: this.cwd, mcpServers: [] });
       }).then(result => {
         this.sessionId = result.sessionId;
         if (!this.sessionId) throw new Error('Antigravity ACP did not return a session ID.');
