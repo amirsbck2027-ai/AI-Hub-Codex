@@ -92,7 +92,7 @@ ipcMain.handle('files:read', (_event, { projectId, relativePath }) => {
   const stat = fs.statSync(target);
   if (!stat.isFile() || stat.size > 2_000_000) throw new Error('Only text files under 2 MB can be opened in the editor.');
   const content = fs.readFileSync(target, 'utf8');
-  if (content.includes('\\u0000')) throw new Error('This file appears to be binary.');
+  if (content.includes(String.fromCharCode(0))) throw new Error('This file appears to be binary.');
   return { content, sha: crypto.createHash('sha256').update(content).digest('hex') };
 });
 ipcMain.handle('files:write', (_event, { projectId, relativePath, content, expectedSha }) => {
