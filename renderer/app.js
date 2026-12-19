@@ -62,8 +62,51 @@ $('addProject').onclick = add;
 $('start').onclick = add;
 $('terminalTab').onclick = () => {
   if (!current) return alert('Open a project first');
-  $('terminal').classList.remove('hidden');
+  $('gitPanel').classList.add('hidden');
   $('filePanel').classList.add('hidden');
+  $('terminal').classList.remove('hidden');
+};
+async function refreshGit() {
+  if (!current) return;
+  $('gitStatusOutput').textContent = 'Loading Git status…';
+  try {
+    const info = await window.hub.gitStatus(current.id);
+    $('gitBranch').textContent = info.branch;
+    $('gitStatusOutput').textContent = info.status || 'Working tree clean.';
+    $('gitDiffOutput').textContent = info.diff || 'No unstaged diff.';
+  } catch (error) { $('gitStatusOutput').textContent = error.message; }
+}
+$('gitTab').onclick = async () => {
+  if (!current) return alert('Open a project first');
+  $('terminal').classList.add('hidden');
+  $('filePanel').classList.add('hidden');
+  $('gitPanel').classList.remove('hidden');
+  await refreshGit();
+};
+$('refreshGit').onclick = refreshGit;
+$('showDiff').onclick = async () => {
+  if (!current) return;
+  try {
+    $('gitDiffOutput').textContent = await window.hub.gitDiff(current.id) || 'No unstaged diff.';
+    $('gitDiffOutput').classList.toggle('hidden');
+  } catch (error) { $('gitDiffOutput').textContent = error.message; $('gitDiffOutput').classList.remove('hidden'); }
+};
+$('commitGit').onclick = async () => {
+  if (!current) return;
+  try {
+    const result = await window.hub.gitCommit({ projectId: current.id, message: $('commitMessage').value });
+    if (result.output) $('gitStatusOutput').textContent = result.output;
+    $('commitMessage').value = '';
+    await refreshGit();
+  } catch (error) { $('gitStatusOutput').textContent = error.message; }
+};
+$('pushGit').onclick = async () => {
+  if (!current) return;
+  try {
+    const result = await window.hub.gitPush(current.id);
+    if (result.output) $('gitStatusOutput').textContent = result.output;
+    await refreshGit();
+  } catch (error) { $('gitStatusOutput').textContent = error.message; }
 };
 $('connectAgent').onclick = async () => {
   if (!current) return;
