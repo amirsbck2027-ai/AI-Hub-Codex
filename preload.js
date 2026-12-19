@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hub', {
   listProjects: () => ipcRenderer.invoke('projects:list'),
   createProject: () => ipcRenderer.invoke('projects:create'),
-  listFiles: root => ipcRenderer.invoke('files:list', root),
+  listFiles: root => ipcRenderer.invoke('files:list', root),\n  listProjectFiles: value => ipcRenderer.invoke('files:list-project', value),\n  readProjectFile: value => ipcRenderer.invoke('files:read', value),\n  writeProjectFile: value => ipcRenderer.invoke('files:write', value),
   getBrain: projectId => ipcRenderer.invoke('project:brain:get', projectId),
   saveBrain: value => ipcRenderer.invoke('project:brain:save', value),
   getActivity: projectId => ipcRenderer.invoke('project:activity', projectId),\n  startAgent: projectId => ipcRenderer.invoke('agent:start', projectId),\n  sendAgentMessage: value => ipcRenderer.invoke('agent:send', value),\n  cancelAgent: projectId => ipcRenderer.invoke('agent:cancel', projectId),\n  disconnectAgent: projectId => ipcRenderer.invoke('agent:disconnect', projectId),\n  getAgentMessages: projectId => ipcRenderer.invoke('agent:messages', projectId),\n  getAgentStatus: projectId => ipcRenderer.invoke('agent:status', projectId),
