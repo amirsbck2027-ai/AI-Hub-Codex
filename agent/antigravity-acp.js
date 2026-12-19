@@ -56,7 +56,7 @@ class AntigravityACP extends EventEmitter {
         this.capabilities = result.agentCapabilities || {};
         if (this.restoreSessionId && this.capabilities.loadSession) {\n          this.sessionId = this.restoreSessionId;\n          return this.request('session/load', { sessionId: this.sessionId, cwd: this.cwd, mcpServers: [] });\n        }\n        return this.request('session/new', { cwd: this.cwd, mcpServers: [] });
       }).then(result => {
-        this.sessionId = result.sessionId;
+        this.sessionId = this.sessionId || result.sessionId;
         if (!this.sessionId) throw new Error('Antigravity ACP did not return a session ID.');
         finish();
       }).catch(finish);
