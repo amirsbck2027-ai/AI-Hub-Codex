@@ -1,1 +1,48 @@
-{"name":"ai-hub-codex","version":"0.1.0","private":true,"description":"Local-first unified AI development workspace","main":"main.js","scripts":{"start":"electron .","test":"node --test"},"dependencies":{"better-sqlite3":"^12.4.1"},"devDependencies":{"electron":"^39.2.7"}}
+{
+  "name": "ai-hub-codex",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local-first personal AI development workspace",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "test": "node --test",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.4.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.18.1"
+  },
+  "build": {
+    "appId": "com.aihubcodex.desktop",
+    "productName": "AI Hub Codex",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "agent/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI Hub Codex"
+    }
+  }
+}
