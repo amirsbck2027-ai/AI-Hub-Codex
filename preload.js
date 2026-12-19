@@ -1,1 +1,15 @@
-const{contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('hub',{listProjects:()=>ipcRenderer.invoke('projects:list'),createProject:()=>ipcRenderer.invoke('projects:create'),listFiles:r=>ipcRenderer.invoke('files:list',r),runCommand:a=>ipcRenderer.invoke('terminal:run',a),stopCommand:id=>ipcRenderer.invoke('terminal:stop',id),saveHandoff:a=>ipcRenderer.invoke('project:handoff',a),openPath:p=>ipcRenderer.invoke('shell:open',p),onTerminalData:fn=>ipcRenderer.on('terminal:data',(_e,d)=>fn(d)),onTerminalExit:fn=>ipcRenderer.on('terminal:exit',(_e,d)=>fn(d))});
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('hub', {
+  listProjects: () => ipcRenderer.invoke('projects:list'),
+  createProject: () => ipcRenderer.invoke('projects:create'),
+  listFiles: root => ipcRenderer.invoke('files:list', root),
+  getBrain: projectId => ipcRenderer.invoke('project:brain:get', projectId),
+  saveBrain: value => ipcRenderer.invoke('project:brain:save', value),
+  getActivity: projectId => ipcRenderer.invoke('project:activity', projectId),
+  runCommand: value => ipcRenderer.invoke('terminal:run', value),
+  stopCommand: id => ipcRenderer.invoke('terminal:stop', id),
+  saveHandoff: value => ipcRenderer.invoke('project:handoff', value),
+  openPath: path => ipcRenderer.invoke('shell:open', path),
+  onTerminalData: callback => ipcRenderer.on('terminal:data', (_event, data) => callback(data)),
+  onTerminalExit: callback => ipcRenderer.on('terminal:exit', (_event, data) => callback(data))
+});
