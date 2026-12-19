@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let current = null, runId = null, agentBusy = false;
+let current = null, runId = null, agentBusy = false, currentDirectory = '', editorPath = null, editorSha = null;
 const agentMessages = new Map();
 
 async function refresh() {
@@ -88,19 +88,61 @@ $('cancelAgent').onclick = async () => {
   if (current) await window.hub.cancelAgent(current.id);
   $('agentStatus').textContent = 'Cancellation requested…';
 };
-$('files').onclick = async () => {
-  if (!current) return;
-  const files = await window.hub.listFiles(current.root);
+async function refreshFiles() {
+  const files = await window.hub.listProjectFiles({ projectId: current.id, directory: currentDirectory });
   $('fileList').replaceChildren();
+  $('fileLocation').textContent = currentDirectory || 'Project files';
   for (const file of files) {
-    const row = document.createElement('div');
+    const row = document.createElement('button');
     row.className = 'file';
-    row.textContent = (file.directory ? '▸　' : '　　') + file.name;
+    row.textContent = (file.blocked ? '🔒 ' : file.directory ? '▸　' : '　　') + file.name;
+    row.disabled = file.blocked;
+    row.onclick = () => file.directory ? (currentDirectory = file.path, refreshFiles()) : openEditor(file);
     $('fileList').append(row);
   }
+}
+async function openEditor(file) {
+  try {
+    const result = await window.hub.readProjectFile({ projectId: current.id, relativePath: file.path });
+    editorPath = file.path;
+    editorSha = result.sha;
+    $('editorTitle').textContent = file.path;
+    $('editor').value = result.content;
+    $('editorStatus').textContent = 'Opened from the selected project folder.';
+    $('editorPanel').classList.remove('hidden');
+    $('editor').focus();
+  } catch (error) { $('editorStatus').textContent = error.message; $('editorPanel').classList.remove('hidden'); }
+}
+$('files').onclick = async () => {
+  if (!current) return;
+  currentDirectory = '';
+  $('editorPanel').classList.add('hidden');
+  await refreshFiles();
   $('filePanel').classList.remove('hidden');
 };
+$('backFiles').onclick = () => {
+  currentDirectory = currentDirectory.split('/').slice(0, -1).join('/');
+  refreshFiles();
+};
 $('closeFiles').onclick = () => $('filePanel').classList.add('hidden');
+$('closeEditor').onclick = () => $('editorPanel').classList.add('hidden');
+$('saveFile').onclick = async () => {
+  if (!current || !editorPath || !editorSha) return;
+  $('saveFile').disabled = true;
+  try {
+    const result = await window.hub.writeProjectFile({ projectId: current.id, relativePath: editorPath, content: $('editor').value, expectedSha: editorSha });
+    editorSha = result.sha;
+    $('editorStatus').textContent = 'Saved at ' + new Date().toLocaleTimeString();
+  } catch (error) {
+    $('editorStatus').textContent = error.message;
+  } finally { $('saveFile').disabled = false; }
+};
+$('editor').addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    $('saveFile').click();
+  }
+});
 $('brain').onclick = async () => {
   if (!current) return;
   const saved = await window.hub.getBrain(current.id);
