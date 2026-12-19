@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-let current = null, runId = null, agentBusy = false, currentDirectory = '', editorPath = null, editorSha = null;
+let current = null, runId = null, agentBusy = false, currentDirectory = '', editorPath = null, editorSha = null, attachments = [];
 const agentMessages = new Map();
 
 async function refresh() {
@@ -186,6 +186,22 @@ $('editor').addEventListener('keydown', event => {
     $('saveFile').click();
   }
 });
+$('attachFiles').onclick = async () => {
+  if (!current) return;
+  try {
+    const selected = await window.hub.chooseAttachments(current.id);
+    attachments.push(...selected);
+    $('attachmentList').replaceChildren();
+    for (const item of attachments) {
+      const chip = document.createElement('button');
+      chip.className = 'attachment-chip';
+      chip.textContent = item.name + ' ×';
+      chip.title = Math.round(item.size / 1024) + ' KB · ' + item.mimeType;
+      chip.onclick = () => { attachments = attachments.filter(entry => entry.id !== item.id); chip.remove(); };
+      $('attachmentList').append(chip);
+    }
+  } catch (error) { $('agentStatus').textContent = error.message; }
+};
 $('brain').onclick = async () => {
   if (!current) return;
   const saved = await window.hub.getBrain(current.id);
@@ -193,6 +209,15 @@ $('brain').onclick = async () => {
   if (value === null) return;
   const result = await window.hub.saveBrain({ projectId: current.id, content: value });
   $('brainStatus').textContent = 'Saved ' + new Date(result.updated_at).toLocaleTimeString();
+};
+$('stopTerminal').onclick = async () => {
+  if (runId) await window.hub.stopCommand(runId);
+};
+$('expoStart').onclick = () => {
+  if (!current) return;
+  $('terminal').classList.remove('hidden');
+  $('command').value = 'npx expo start';
+  $('termForm').requestSubmit();
 };
 $('termForm').onsubmit = async event => {
   event.preventDefault();
@@ -259,7 +284,7 @@ async function sendMessage() {
   $('cancelAgent').classList.remove('hidden');
   $('agentStatus').textContent = 'Agent is working…';
   try {
-    const response = await window.hub.sendAgentMessage({ projectId: current.id, text });
+    const response = await window.hub.sendAgentMessage({ projectId: current.id, text, attachments: selectedAttachments });
     $('agentStatus').textContent = response.stopReason ? 'Turn ended · ' + response.stopReason : 'Turn ended';
   } catch (error) {
     addMessage('assistant', '\n[Request failed] ' + error.message + '\n');
