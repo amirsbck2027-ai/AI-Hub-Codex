@@ -1,7 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hub', {
   listProjects: () => ipcRenderer.invoke('projects:list'),
-  createProject: () => ipcRenderer.invoke('projects:create'),\n  renameProject: value => ipcRenderer.invoke('projects:rename', value),\n  detachProject: projectId => ipcRenderer.invoke('projects:detach', projectId),
+  createProject: () => ipcRenderer.invoke('projects:create'),
+  renameProject: value => ipcRenderer.invoke('projects:rename', value),
+  detachProject: projectId => ipcRenderer.invoke('projects:detach', projectId),
   listFiles: root => ipcRenderer.invoke('files:list', root),
   listProjectFiles: value => ipcRenderer.invoke('files:list-project', value),
   readProjectFile: value => ipcRenderer.invoke('files:read', value),
@@ -13,7 +15,8 @@ contextBridge.exposeInMainWorld('hub', {
   getBrain: projectId => ipcRenderer.invoke('project:brain:get', projectId),
   saveBrain: value => ipcRenderer.invoke('project:brain:save', value),
   getActivity: projectId => ipcRenderer.invoke('project:activity', projectId),
-  startAgent: projectId => ipcRenderer.invoke('agent:start', projectId),\n  chooseAttachments: projectId => ipcRenderer.invoke('agent:attachments:choose', projectId),
+  startAgent: projectId => ipcRenderer.invoke('agent:start', projectId),
+  chooseAttachments: projectId => ipcRenderer.invoke('agent:attachments:choose', projectId),
   sendAgentMessage: value => ipcRenderer.invoke('agent:send', value),
   cancelAgent: projectId => ipcRenderer.invoke('agent:cancel', projectId),
   disconnectAgent: projectId => ipcRenderer.invoke('agent:disconnect', projectId),
