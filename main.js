@@ -267,7 +267,8 @@ ipcMain.handle('agent:start', async (_event, projectId) => {
   }
 });
 ipcMain.handle('agent:send', async (_event, { projectId, text, attachments = [] }) => {
-  if (!Array.isArray(attachments)) throw new Error('Invalid attachment list.');\n  if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
+  if (!Array.isArray(attachments)) throw new Error('Invalid attachment list.');
+  if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
   const project = getProject(projectId), agent = agents.get(projectId);
   if (!agent) throw new Error('Connect Antigravity for this project first.');
   const brain = db.prepare('SELECT content FROM project_brain WHERE project_id=?').get(projectId)?.content || '';
