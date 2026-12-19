@@ -124,9 +124,9 @@ class AntigravityACP extends EventEmitter {
     }
   }
 
-  prompt(text) {
+  prompt(text, attachments = []) {
     if (!this.sessionId) throw new Error('Start an Antigravity session first.');
-    return this.request('session/prompt', { sessionId: this.sessionId, prompt: [{ type: 'text', text }] });
+    return this.request('session/prompt', { sessionId: this.sessionId, prompt: [{ type: 'text', text }, ...attachments] });
   }
 
   cancel() {
