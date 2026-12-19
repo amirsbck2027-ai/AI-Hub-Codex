@@ -58,6 +58,59 @@ ipcMain.handle('files:list', (_event, root) => {
   if (!root || !fs.existsSync(root)) return [];
   return fs.readdirSync(root, { withFileTypes: true }).filter(item => !item.name.startsWith('.')).slice(0, 200).map(item => ({ name: item.name, directory: item.isDirectory() }));
 });
+function projectPath(project, relativePath) {
+  if (!relativePath || typeof relativePath !== 'string' || path.isAbsolute(relativePath)) throw new Error('Choose a project-relative path.');
+  const root = fs.realpathSync(project.root);
+  const target = path.resolve(root, relativePath);
+  if (!target.startsWith(root + path.sep)) throw new Error('Path must stay inside the selected project.');
+  const real = fs.realpathSync(target);
+  if (!real.startsWith(root + path.sep)) throw new Error('Project symlinks cannot expose files outside the selected folder.');
+  return { root, target: real };
+}
+ipcMain.handle('files:list-project', (_event, { projectId, directory = '' }) => {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const root = fs.realpathSync(project.root);
+  let folder = root;
+  if (directory) folder = projectPath(project, directory).target;
+  if (!fs.statSync(folder).isDirectory()) throw new Error('Folder not found.');
+  return fs.readdirSync(folder, { withFileTypes: true })
+    .filter(entry => !entry.name.startsWith('.') && !['node_modules', 'dist', 'build'].includes(entry.name))
+    .slice(0, 300)
+    .map(entry => {
+      const relativePath = path.posix.join(directory.replace(/\\\\/g, '/'), entry.name);
+      if (entry.isSymbolicLink()) return { name: entry.name, path: relativePath, directory: false, blocked: true };
+      return { name: entry.name, path: relativePath, directory: entry.isDirectory(), blocked: false };
+    });
+});
+ipcMain.handle('files:read', (_event, { projectId, relativePath }) => {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const { target } = projectPath(project, relativePath);
+  const stat = fs.statSync(target);
+  if (!stat.isFile() || stat.size > 2_000_000) throw new Error('Only text files under 2 MB can be opened in the editor.');
+  const content = fs.readFileSync(target, 'utf8');
+  if (content.includes('\\u0000')) throw new Error('This file appears to be binary.');
+  return { content, sha: crypto.createHash('sha256').update(content).digest('hex') };
+});
+ipcMain.handle('files:write', (_event, { projectId, relativePath, content, expectedSha }) => {
+  if (typeof content !== 'string' || content.length > 2_000_000) throw new Error('File content exceeds the 2 MB editor limit.');
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const { target } = projectPath(project, relativePath);
+  if (!fs.statSync(target).isFile()) throw new Error('Only existing files can be edited.');
+  const current = fs.readFileSync(target, 'utf8');
+  const currentSha = crypto.createHash('sha256').update(current).digest('hex');
+  if (currentSha !== expectedSha) throw new Error('This file changed on disk. Reopen it before saving to prevent overwriting newer work.');
+  const temporary = target + '.aihub-' + crypto.randomUUID() + '.tmp';
+  fs.writeFileSync(temporary, content, 'utf8');
+  fs.renameSync(temporary, target);
+  const now = new Date().toISOString();
+  db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+    .run(projectId, 'file.edited', path.relative(project.root, target), now);
+  return { sha: crypto.createHash('sha256').update(content).digest('hex') };
+});
+
 ipcMain.handle('project:brain:get', (_event, projectId) => {
   const project = db.prepare('SELECT id FROM projects WHERE id=?').get(projectId);
   if (!project) throw new Error('Project not found');
