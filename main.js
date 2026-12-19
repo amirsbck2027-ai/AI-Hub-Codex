@@ -84,7 +84,7 @@ ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
     process.platform === 'win32' ? ['-NoLogo', '-NoProfile', '-Command', command] : ['-lc', command],
     { cwd: project.root, windowsHide: true });
   running.set(id, child);
-  db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)').run(projectId, 'terminal.started', command, new Date().toISOString());
+  db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)').run(projectId, 'terminal.started', 'Command started (text omitted to avoid storing secrets)', new Date().toISOString());
   child.stdout.on('data', chunk => win?.webContents.send('terminal:data', { id, stream: 'stdout', text: chunk.toString() }));
   child.stderr.on('data', chunk => win?.webContents.send('terminal:data', { id, stream: 'stderr', text: chunk.toString() }));
   child.on('close', code => { running.delete(id); win?.webContents.send('terminal:exit', { id, code }); });
