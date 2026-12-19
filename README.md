@@ -1,37 +1,52 @@
 # AI Hub Codex
 
-Local-first Windows desktop workspace. The workspace owns projects, project memory, handoffs, and activity; AI providers are optional workers behind explicit integrations.
+A local-first Windows desktop workspace for projects, project memory, coding-agent sessions, files, terminal, and Git. The workspace owns project history and handoffs. AI providers run through their supported local runtimes.
 
-## Implemented
+## Current working features
 
-- Electron desktop shell with context isolation, sandboxing, and a narrow preload bridge.
-- SQLite project registry, project brain, and activity log stored in the app's user data folder.
-- Choose a local project folder and browse its top-level files.
-- Edit and persist project-specific notes for decisions, constraints, architecture, and next steps.
-- Generate `PROJECT_HANDOFF.md` from saved project memory and recent activity.
-- Run a shell command in the selected project after an operating-system confirmation prompt.
-- The UI does not fabricate provider responses or account status.
+- Electron desktop shell with renderer sandboxing, context isolation, and a narrow preload bridge.
+- SQLite project registry, project brain, local agent conversations, and activity history.
+- Open existing project folders and browse files without leaving the workspace.
+- Read and edit existing text files up to 2 MB. Edits check for external changes before writing.
+- Native-confirmed terminal commands, with long-running process output and stop support.
+- Git status and diff, explicit local commit confirmation, and explicit push-to-origin confirmation.
+- Official Antigravity CLI ACP adapter: real agent messages, tool progress, cancellation, local transcript persistence, project brain and recent conversation context.
+- Native permission prompts for ACP tool approval requests.
+- Portable `PROJECT_HANDOFF.md` export.
+- NSIS Windows installer configuration.
 
-## Run locally
+## Set up on Windows
 
-Requires Node.js 20+ and npm.
+1. Install Node.js 20 or newer, Git for Windows, and the official Antigravity CLI.
+2. In PowerShell, sign in to Antigravity once using its official CLI flow. The documented personal Google account flow is `agy acp --login`. Confirm `agy acp --help` works.
+3. In this repository, run:
 
-```powershell
-npm install
-npm start
-```
+   ```powershell
+   npm install
+   npm start
+   ```
 
-## Current limitations
+4. Open a project folder, then select **Connect Antigravity**. The app launches the local `agy acp` runtime. Review each permission prompt before allowing agent tools.
 
-This is an early usable foundation, not the complete master specification. Gemini consumer subscription access, Antigravity runtime access, Codex account integrations, account management, secure credential storage, agent conversations, project file editing, PTY terminal, Git/GitHub operations, browser automation, Expo/QR workflows, image generation, attachments, installer, and automated integration testing are not yet implemented. The application does not claim these capabilities work.
+To build a Windows NSIS installer on Windows, run `npm run dist`. The installer is written to `release/`. This repository currently does not include a built installer binary.
 
-Consumer Google AI subscriptions do not automatically provide Gemini API access. Provider adapters must use documented, permitted authentication and must report unsupported capabilities honestly. Never store provider secrets in SQLite, localStorage, project files, or logs.
+## Provider boundaries
 
-## Data and security
+Antigravity uses the official ACP interface documented by Google. It uses the CLI's existing sign-in and permissions; AI Hub Codex does not extract or store Google credentials. This first adapter starts a new provider session on each connection and reconstructs context from the locally saved conversation and project brain.
 
-- Workspace data lives in Electron's per-user application data directory.
-- Project brain content is capped at 100 KB and scoped by project ID.
-- Shell commands execute with the current Windows user's permissions, in the selected project directory. Each command now requires explicit confirmation. Commands can still access files and resources permitted to that user; run only commands you trust.
-- Use the built-in handoff export to create a portable Markdown context file inside a project.
+Google's consumer Gemini app does not expose a supported way for this independent app to use a Google AI Pro consumer subscription. The Gemini API is a separate product and is not used as a substitute here. No Gemini API key or paid inference API is required or claimed to work.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the staged implementation plan and provider constraints.
+Multiple independent Google account sessions, account quota reporting, Gemini consumer conversations, and account switching are not available through the current adapter. No quota pooling or automatic account rotation is implemented. Antigravity usage details are shown only if the provider reports them; otherwise usage is unavailable.
+
+## Data, permissions, and limits
+
+- SQLite database: Electron's per-user application data folder.
+- Project files remain in their selected folder. Transcript and project memory remain local to the PC.
+- Terminal and Antigravity tools run with the current Windows user's permissions. Native prompts ask before terminal commands and ACP permissions, but this is not a sandbox. Use only trusted projects and commands.
+- File editor blocks symlinks, project path escapes, binary files, and files over 2 MB. It writes existing files only.
+- Git commit stages non-ignored changes in the selected project. Review the file list before confirming.
+- Git push uses the existing `origin` remote and Git credential configuration; it always asks before sending commits.
+
+## Verification
+
+Run unit tests with `npm test`. Run `npm run dist` on Windows to produce the installer. See [the implementation roadmap](docs/ROADMAP.md) for remaining capabilities and provider limitations.
