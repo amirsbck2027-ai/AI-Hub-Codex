@@ -361,3 +361,11 @@ $('prompt').onkeydown = event => {
   }
 };
 refresh();
+
+window.hub.onExpoQr(data => {
+  if (!current || data.projectId !== current.id) return;
+  $('expoQr').src = data.dataUrl;
+  $('expoUrl').textContent = data.url;
+  $('qrPanel').hidden = false;
+});
+$('closeQr').onclick = () => { $('qrPanel').hidden = true; };
