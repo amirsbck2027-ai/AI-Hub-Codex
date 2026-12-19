@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { spawn, execFile } = require('node:child_process');
-const { promisify } = require('node:util');
+const { promisify } = require('node:util');\nconst { pathToFileURL } = require('node:url');
 const execFileAsync = promisify(execFile);
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
@@ -10,7 +10,7 @@ const { AntigravityACP } = require('./agent/antigravity-acp');
 
 let db, win;
 const running = new Map();
-const agents = new Map();
+const agents = new Map();\nconst attachmentTokens = new Map();
 
 function initDb() {
   const dir = path.join(app.getPath('userData'), 'workspace');
@@ -129,6 +129,33 @@ ipcMain.handle('project:brain:save', (_event, { projectId, content }) => {
 });
 ipcMain.handle('project:activity', (_event, projectId) => db.prepare('SELECT kind,detail,created_at FROM activity WHERE project_id=? ORDER BY id DESC LIMIT 50').all(projectId));
 
+const attachmentMime = file => {
+  const ext = path.extname(file).toLowerCase();
+  return ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json', '.js': 'text/javascript', '.ts': 'text/typescript', '.tsx': 'text/typescript', '.jsx': 'text/javascript', '.py': 'text/x-python', '.html': 'text/html', '.css': 'text/css', '.csv': 'text/csv' })[ext] || 'application/octet-stream';
+};
+ipcMain.handle('agent:attachments:choose', async (_event, projectId) => {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Attach files to this agent message',
+    defaultPath: project.root,
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Supported files', extensions: ['png','jpg','jpeg','gif','webp','pdf','txt','md','json','js','ts','tsx','jsx','py','html','css','csv'] }]
+  });
+  if (result.canceled) return [];
+  if (result.filePaths.length > 10) throw new Error('Attach up to 10 files at a time.');
+  let total = 0;
+  return result.filePaths.map(file => {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > 25_000_000) throw new Error('Each attachment must be a file under 25 MB.');
+    total += stat.size;
+    if (total > 30_000_000) throw new Error('The selected attachments exceed 30 MB total.');
+    const id = crypto.randomUUID();
+    attachmentTokens.set(id, file);
+    return { id, name: path.basename(file), size: stat.size, mimeType: attachmentMime(file) };
+  });
+});
+
 ipcMain.handle('agent:status', (_event, projectId) => { const agent = agents.get(projectId); return agent ? { connected: true, info: agent.info || null } : { connected: false }; });
 ipcMain.handle('agent:messages', (_event, projectId) =>
   db.prepare('SELECT role,content,created_at FROM agent_messages WHERE project_id=? ORDER BY created_at ASC LIMIT 300').all(projectId));
@@ -198,7 +225,7 @@ ipcMain.handle('agent:start', async (_event, projectId) => {
   }
 });
 
-ipcMain.handle('agent:send', async (_event, { projectId, text }) => {
+ipcMain.handle('agent:send', async (_event, { projectId, text, attachments = [] }) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
   const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
   const agent = agents.get(projectId);
@@ -213,9 +240,9 @@ ipcMain.handle('agent:send', async (_event, { projectId, text }) => {
   const now = new Date().toISOString();
   const userId = crypto.randomUUID();
   db.prepare('INSERT INTO agent_messages(id,project_id,provider_session_id,message_id,role,content,created_at) VALUES(?,?,?,?,?,?,?)')
-    .run(userId, projectId, agent.sessionId, userId, 'user', text, now);
+    .run(userId, projectId, agent.sessionId, userId, 'user', storedText, now);
   db.prepare('UPDATE agent_sessions SET updated_at=? WHERE project_id=? AND provider_session_id=?').run(now, projectId, agent.sessionId);
-  try { return await agent.prompt(context); }
+  try { return await agent.prompt(context, blocks); }
   catch (error) {
     db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
       .run(projectId, 'agent.error', error.message.slice(0, 500), new Date().toISOString());
