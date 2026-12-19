@@ -398,6 +398,7 @@ ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
     process.platform === 'win32' ? ['-NoLogo', '-NoProfile', '-Command', command] : ['-lc', command],
     { cwd: project.root, windowsHide: true });
   child.projectId = projectId;
+  child.expoMode = /(?:^|[;&|])\s*(?:npx\s+)?expo\s+start\b/i.test(command);
   running.set(id, child);
   db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
     .run(projectId, 'terminal.started', 'Command started (text omitted to avoid storing secrets)', new Date().toISOString());
