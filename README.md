@@ -6,12 +6,15 @@ A local-first Windows desktop workspace for projects, project memory, coding-age
 
 - Electron desktop shell with renderer sandboxing, context isolation, and a narrow preload bridge.
 - SQLite project registry, project brain, local agent conversations, and activity history.
-- Open existing project folders, browse files, rename project labels, and unlink projects without deleting their folders.\n- Read and edit existing text files under project path checks.
+- Open existing project folders, browse files, rename project labels, and unlink projects without deleting their folders.
+- Read and edit existing text files under project path checks.
 - Read and edit existing text files up to 2 MB. Edits check for external changes before writing.
 - Native-confirmed terminal commands, with long-running process output and stop support.
 - Git status and diff, explicit local commit confirmation, and explicit push-to-origin confirmation.
 - Official Antigravity CLI ACP adapter: real agent messages, tool progress, cancellation, local transcript persistence, project brain and recent conversation context.
-- Native permission prompts for ACP tool approval requests.\n- Attach text files, documents, and images through ACP resource links; images are embedded only when the agent advertises image support.\n- Start Expo development servers from the terminal and review their real process output.
+- Native permission prompts for ACP tool approval requests.
+- Attach text files, documents, and images through ACP resource links; images are embedded only when the agent advertises image support.
+- Start Expo development servers from the terminal and review their real process output.
 - Portable `PROJECT_HANDOFF.md` export.
 - NSIS Windows installer configuration.
 
