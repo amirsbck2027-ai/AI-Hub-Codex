@@ -74,7 +74,7 @@ ipcMain.handle('project:brain:save', (_event, { projectId, content }) => {
 });
 ipcMain.handle('project:activity', (_event, projectId) => db.prepare('SELECT kind,detail,created_at FROM activity WHERE project_id=? ORDER BY id DESC LIMIT 50').all(projectId));
 
-ipcMain.handle('agent:messages', (_event, projectId) =>
+ipcMain.handle('agent:status', (_event, projectId) => { const agent = agents.get(projectId); return agent ? { connected: true, info: agent.info || null } : { connected: false }; });\nipcMain.handle('agent:messages', (_event, projectId) =>
   db.prepare('SELECT role,content,created_at FROM agent_messages WHERE project_id=? ORDER BY created_at ASC LIMIT 300').all(projectId));
 
 ipcMain.handle('agent:start', async (_event, projectId) => {
