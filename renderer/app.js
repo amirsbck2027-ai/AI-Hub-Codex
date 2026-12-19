@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-let current = null, runId = null;
+let current = null, runId = null, agentBusy = false;
+const agentMessages = new Map();
 
 async function refresh() {
   const list = await window.hub.listProjects();
@@ -13,14 +14,43 @@ async function refresh() {
     $('projects').append(button);
   }
 }
+function addMessage(role, text, id = crypto.randomUUID()) {
+  let article = agentMessages.get(id);
+  if (!article) {
+    article = document.createElement('article');
+    article.className = 'message ' + role;
+    const heading = document.createElement('b');
+    heading.textContent = role === 'user' ? 'You' : 'Antigravity';
+    const body = document.createElement('p');
+    body.className = 'message-body';
+    article.append(heading, body);
+    $('messages').append(article);
+    agentMessages.set(id, article);
+  }
+  article.querySelector('.message-body').textContent += text;
+  $('messages').scrollTop = $('messages').scrollHeight;
+}
+function setAgentStatus(connected, info) {
+  $('agentStatus').textContent = connected
+    ? 'Connected' + (info?.title ? ' · ' + info.title : '')
+    : 'Antigravity disconnected';
+  $('connectAgent').textContent = connected ? 'Disconnect' : 'Connect Antigravity';
+  $('cancelAgent').classList.toggle('hidden', !agentBusy);
+}
 async function open(project) {
   current = project;
+  agentMessages.clear();
   $('title').textContent = project.name;
   $('projectName').textContent = project.name;
   $('welcome').classList.add('hidden');
   $('workspace').classList.remove('hidden');
   $('terminal').classList.add('hidden');
   $('filePanel').classList.add('hidden');
+  $('messages').replaceChildren();
+  const savedMessages = await window.hub.getAgentMessages(project.id);
+  for (const item of savedMessages) addMessage(item.role, item.content);
+  const status = await window.hub.getAgentStatus(project.id);
+  setAgentStatus(status.connected, status.info);
   await refresh();
 }
 async function add() {
@@ -34,6 +64,29 @@ $('terminalTab').onclick = () => {
   if (!current) return alert('Open a project first');
   $('terminal').classList.remove('hidden');
   $('filePanel').classList.add('hidden');
+};
+$('connectAgent').onclick = async () => {
+  if (!current) return;
+  if (await window.hub.getAgentStatus(current.id).then(status => status.connected)) {
+    await window.hub.disconnectAgent(current.id);
+    setAgentStatus(false);
+    return;
+  }
+  $('connectAgent').disabled = true;
+  $('agentStatus').textContent = 'Starting Antigravity ACP…';
+  try {
+    const result = await window.hub.startAgent(current.id);
+    setAgentStatus(result.connected, result.info);
+  } catch (error) {
+    setAgentStatus(false);
+    $('agentStatus').textContent = error.message;
+  } finally {
+    $('connectAgent').disabled = false;
+  }
+};
+$('cancelAgent').onclick = async () => {
+  if (current) await window.hub.cancelAgent(current.id);
+  $('agentStatus').textContent = 'Cancellation requested…';
 };
 $('files').onclick = async () => {
   if (!current) return;
@@ -51,7 +104,7 @@ $('closeFiles').onclick = () => $('filePanel').classList.add('hidden');
 $('brain').onclick = async () => {
   if (!current) return;
   const saved = await window.hub.getBrain(current.id);
-  const value = prompt('Project brain — decisions, constraints, architecture and next steps. Saved locally for every future session.', saved.content || '');
+  const value = prompt('Project brain — decisions, constraints, architecture and next steps. Saved locally for every session.', saved.content || '');
   if (value === null) return;
   const result = await window.hub.saveBrain({ projectId: current.id, content: value });
   $('brainStatus').textContent = 'Saved ' + new Date(result.updated_at).toLocaleTimeString();
@@ -82,6 +135,20 @@ window.hub.onTerminalExit(data => {
     runId = null;
   }
 });
+window.hub.onAgentEvent(event => {
+  if (event.projectId !== current?.id) return;
+  if (event.type === 'message' && event.role === 'assistant') addMessage('assistant', event.text, event.messageId);
+  else if (event.type === 'tool_call') {
+    const tool = event.update;
+    addMessage('assistant', '\n[Tool] ' + (tool.title || tool.kind || 'Agent tool') + ' — ' + (tool.status || 'pending') + '\n');
+  } else if (event.type === 'tool_call_update') {
+    const tool = event.update;
+    addMessage('assistant', '[Tool status] ' + (tool.status || 'updated') + '\n');
+  } else if (event.type === 'error') {
+    addMessage('assistant', '\n[Agent error] ' + event.text + '\n');
+    setAgentStatus(false);
+  }
+});
 $('handoff').onclick = async () => {
   if (!current) return;
   const brain = await window.hub.getBrain(current.id);
@@ -89,24 +156,40 @@ $('handoff').onclick = async () => {
   const body = '# Project handoff\n\n## Project\n' + current.name + '\n\n## Persistent project brain\n' +
     (brain.content || '_No project brain recorded yet._') + '\n\n## Recent activity\n' +
     (activity.length ? activity.map(item => '- ' + item.created_at + ' — ' + item.kind + ': ' + item.detail).join('\n') : '_No activity recorded._') +
-    '\n\n## Provider status\nAI provider integration is not connected in this build. No agent work is represented as completed.\n';
+    '\n\n## Provider status\nUse the Antigravity button to connect the official local ACP runtime.\n';
   alert('Handoff saved to ' + await window.hub.saveHandoff({ projectId: current.id, content: body }));
 };
-$('send').onclick = () => {
-  if (!$('prompt').value.trim()) return;
-  const article = document.createElement('article');
-  const title = document.createElement('b');
-  title.textContent = 'AI provider not connected';
-  const message = document.createElement('p');
-  message.textContent = 'Your message was not sent. This build has no Gemini, Antigravity or Codex subscription adapter yet; no response has been fabricated.';
-  article.append(title, message);
-  $('messages').append(article);
+async function sendMessage() {
+  const text = $('prompt').value.trim();
+  if (!text || !current || agentBusy) return;
+  if (!(await window.hub.getAgentStatus(current.id)).connected) {
+    $('agentStatus').textContent = 'Connect Antigravity first';
+    return;
+  }
   $('prompt').value = '';
-};
+  const userId = crypto.randomUUID();
+  addMessage('user', text, userId);
+  agentBusy = true;
+  $('send').disabled = true;
+  $('cancelAgent').classList.remove('hidden');
+  $('agentStatus').textContent = 'Agent is working…';
+  try {
+    const response = await window.hub.sendAgentMessage({ projectId: current.id, text });
+    $('agentStatus').textContent = response.stopReason ? 'Turn ended · ' + response.stopReason : 'Turn ended';
+  } catch (error) {
+    addMessage('assistant', '\n[Request failed] ' + error.message + '\n');
+    $('agentStatus').textContent = error.message;
+  } finally {
+    agentBusy = false;
+    $('send').disabled = false;
+    $('cancelAgent').classList.add('hidden');
+  }
+}
+$('send').onclick = sendMessage;
 $('prompt').onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
-    $('send').click();
+    sendMessage();
   }
 };
 refresh();
