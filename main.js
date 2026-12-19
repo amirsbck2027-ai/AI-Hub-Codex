@@ -367,8 +367,8 @@ ipcMain.handle('git:push', async (_event, projectId) => {
 function captureExpoQr(child, chunk) {
   if (!child.expoMode || child.expoQrUrl) return;
   child.expoBuffer = ((child.expoBuffer || '') + chunk.toString()).slice(-8000);
-  const clean = child.expoBuffer.replace(/\\x1b\\[[0-9;]*m/g, '');
-  const match = clean.match(/\\b(?:exp|exps):\\/\\/[^\\s"'< >]+/i);
+  const clean = child.expoBuffer.replace(/\x1b\[[0-9;]*m/g, '');
+  const match = clean.match(/\b(?:exp|exps):\/\/[^\s"'<>]+/i);
   if (!match) return;
   const candidate = match[0].replace(/[),.;]+$/, '');
   try {
