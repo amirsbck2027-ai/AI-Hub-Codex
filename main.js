@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 const { AntigravityACP } = require('./agent/antigravity-acp');
+const QRCode = require('qrcode');
 
 const execFileAsync = promisify(execFile);
 const running = new Map();
@@ -362,6 +363,27 @@ ipcMain.handle('git:push', async (_event, projectId) => {
   return { output: output.slice(0, 4000) || 'Push completed.' };
 });
 
+
+function captureExpoQr(child, chunk) {
+  if (!child.expoMode || child.expoQrUrl) return;
+  child.expoBuffer = ((child.expoBuffer || '') + chunk.toString()).slice(-8000);
+  const clean = child.expoBuffer.replace(/\\x1b\\[[0-9;]*m/g, '');
+  const match = clean.match(/\\b(?:exp|exps):\\/\\/[^\\s"'< >]+/i);
+  if (!match) return;
+  const candidate = match[0].replace(/[),.;]+$/, '');
+  try {
+    const parsed = new URL(candidate);
+    if (!['exp:', 'exps:'].includes(parsed.protocol) || !parsed.hostname) return;
+  } catch { return; }
+  child.expoQrUrl = candidate;
+  QRCode.toDataURL(candidate, { width: 300, margin: 2, errorCorrectionLevel: 'M' })
+    .then(dataUrl => {
+      if (child.killed || child.exitCode !== null) return;
+      win?.webContents.send('expo:qr', { projectId: child.projectId, url: candidate, dataUrl });
+    })
+    .catch(error => win?.webContents.send('agent:event', { projectId: child.projectId, type: 'error', text: 'Could not render Expo QR: ' + error.message }));
+}
+
 ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
   const project = getProject(projectId);
   if (typeof command !== 'string' || !command.trim() || command.length > 4000) throw new Error('Enter a command under 4,000 characters.');
@@ -379,7 +401,7 @@ ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
   running.set(id, child);
   db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
     .run(projectId, 'terminal.started', 'Command started (text omitted to avoid storing secrets)', new Date().toISOString());
-  child.stdout.on('data', chunk => win?.webContents.send('terminal:data', { id, stream: 'stdout', text: chunk.toString() }));
+  child.stdout.on('data', chunk => { captureExpoQr(child, chunk); win?.webContents.send('terminal:data', { id, stream: 'stdout', text: chunk.toString() }); });
   child.stderr.on('data', chunk => win?.webContents.send('terminal:data', { id, stream: 'stderr', text: chunk.toString() }));
   child.on('close', code => { running.delete(id); win?.webContents.send('terminal:exit', { id, code }); });
   return { id };
