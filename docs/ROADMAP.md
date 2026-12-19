@@ -13,7 +13,7 @@ AI Hub Codex has working local project tools and an Antigravity ACP adapter. It 
 - Official Antigravity CLI ACP adapter over JSON-RPC stdio, with real streamed agent messages, cancellation, tool events, and native permission dialogs.
 - ACP prompt context includes project memory and recent conversation history. Local transcript data is retained between app sessions.
 - Attachments pass as ACP resource links; text and images are embedded only when the agent advertises those capabilities.
-- Expo development server can be started in the terminal. Actual server output remains visible.
+- Expo development server can be started in the terminal; detected `exp://` and `exps://` URLs produce a scannable Expo Go QR panel.
 - Export `PROJECT_HANDOFF.md` from the persistent project brain and activity.
 - NSIS Windows installer configuration.
 
@@ -31,7 +31,7 @@ AI Hub Codex has working local project tools and an Antigravity ACP adapter. It 
 - Gemini consumer workspace, image generation, and model selection through supported non-paid access (not currently available).
 - GitHub OAuth screens, repository clone UI, pull-request/issues workflows, and credential management through a Windows credential store.
 - Browser automation and browser capture.
-- Expo QR recognition/display, mobile device workflows, screenshot capture, and actual image result saving.
+- Mobile device workflows, screenshot capture, and actual image result saving.
 - Rich document parsing, attachment history, and conversation export.
 - Settings and diagnostics pages, keyboard shortcut customization, accessibility review, and performance profiling.
 - Windows installer build, icon, signing/update decisions, and end-to-end validation on a Windows installation.
