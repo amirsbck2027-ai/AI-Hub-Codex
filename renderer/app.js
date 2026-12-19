@@ -1,0 +1,13 @@
+const $=id=>document.getElementById(id);let current=null,runId=null;
+async function refresh(){const list=await window.hub.listProjects();$('projects').innerHTML='';if(!list.length)$('projects').textContent='No projects yet';for(const p of list){const b=document.createElement('button');b.className='project';b.textContent='▱  '+p.name;b.onclick=()=>open(p);$('projects').append(b)}}
+function open(p){current=p;$('title').textContent=p.name;$('projectName').textContent=p.name;$('welcome').classList.add('hidden');$('workspace').classList.remove('hidden');$('terminal').classList.add('hidden');$('filePanel').classList.add('hidden');refresh()}
+async function add(){const p=await window.hub.createProject();if(p)open(p)}
+$('addProject').onclick=add;$('start').onclick=add;$('terminalTab').onclick=()=>{if(!current)return alert('Open a project first');$('terminal').classList.remove('hidden');$('filePanel').classList.add('hidden')};
+$('files').onclick=async()=>{if(!current)return;const list=await window.hub.listFiles(current.root);$('fileList').innerHTML='';for(const f of list){const row=document.createElement('div');row.className='file';row.textContent=(f.directory?'▸　':'　　')+f.name;$('fileList').append(row)}$('filePanel').classList.remove('hidden')};
+$('closeFiles').onclick=()=>$('filePanel').classList.add('hidden');
+$('termForm').onsubmit=async e=>{e.preventDefault();const command=$('command').value.trim();if(!command||!current)return;$('output').textContent+='\n$ '+command+'\n';$('command').value='';try{const r=await window.hub.runCommand({projectId:current.id,command});runId=r.id}catch(err){$('output').textContent+=String(err)}};
+window.hub.onTerminalData(d=>{if(d.id===runId){$('output').textContent+=d.text;$('output').scrollTop=$('output').scrollHeight}});
+window.hub.onTerminalExit(d=>{if(d.id===runId){$('output').textContent+='\n[process exited: '+d.code+']\n';runId=null}});
+$('handoff').onclick=async()=>{if(!current)return;const body='# Project handoff\n\n## Project\n'+current.name+'\n\n## Current state\nProject opened in AI Hub Codex. Record verified progress and decisions here.\n\n## Next steps\n- Configure an officially supported AI runtime.\n- Inspect project files and document architecture.\n';alert('Saved to '+await window.hub.saveHandoff({projectId:current.id,content:body}))};
+$('send').onclick=()=>{if(!$('prompt').value.trim())return;const a=document.createElement('article');a.innerHTML='<b>AI provider not connected</b><p>Your message was not sent. This build has no Gemini, Antigravity or Codex subscription adapter yet; no response has been fabricated.</p>';$('messages').append(a);$('prompt').value=''};
+$('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('send').click()}};refresh();
