@@ -4,9 +4,11 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
+const { AntigravityACP } = require('./agent/antigravity-acp');
 
 let db, win;
 const running = new Map();
+const agents = new Map();
 
 function initDb() {
   const dir = path.join(app.getPath('userData'), 'workspace');
@@ -17,6 +19,8 @@ function initDb() {
     CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, root TEXT, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT, kind TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS project_brain(project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, content TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_sessions(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, provider_session_id TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS agent_messages(id TEXT PRIMARY KEY, project_id TEXT NOT NULL, provider_session_id TEXT NOT NULL, message_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(provider_session_id,message_id));
   `);
 }
 
@@ -36,6 +40,7 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => {
   for (const child of running.values()) child.kill();
+  for (const agent of agents.values()) agent.stop();
   if (process.platform !== 'darwin') app.quit();
 });
 
@@ -68,6 +73,101 @@ ipcMain.handle('project:brain:save', (_event, { projectId, content }) => {
   return { updated_at: now };
 });
 ipcMain.handle('project:activity', (_event, projectId) => db.prepare('SELECT kind,detail,created_at FROM activity WHERE project_id=? ORDER BY id DESC LIMIT 50').all(projectId));
+
+ipcMain.handle('agent:messages', (_event, projectId) =>
+  db.prepare('SELECT role,content,created_at FROM agent_messages WHERE project_id=? ORDER BY created_at ASC LIMIT 300').all(projectId));
+
+ipcMain.handle('agent:start', async (_event, projectId) => {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  if (agents.has(projectId)) return { connected: true, sessionId: agents.get(projectId).sessionId };
+  const agent = new AntigravityACP({ cwd: project.root });
+  agent.on('notification', message => {
+    if (message.method === 'session/request_permission') {
+      const params = message.params || {};
+      const options = Array.isArray(params.options) ? params.options : [];
+      const details = params.toolCall || {};
+      const description = [details.title, details.kind, details.locations && JSON.stringify(details.locations), details.rawInput && JSON.stringify(details.rawInput)]
+        .filter(Boolean).join('\n\n').slice(0, 6000) || 'The agent requested permission to use a tool.';
+      const buttons = options.map(option => option.name);
+      const rejectAt = Math.max(0, options.findIndex(option => String(option.kind).startsWith('reject')));
+      dialog.showMessageBox(win, {
+        type: 'warning', title: 'Antigravity requests permission',
+        message: 'Review this agent tool request before it continues.',
+        detail: description, buttons: buttons.length ? buttons : ['Reject'],
+        defaultId: rejectAt, cancelId: rejectAt, noLink: true
+      }).then(({ response }) => {
+        const selected = options[response];
+        agent.respond(message.id, selected
+          ? { outcome: { outcome: 'selected', optionId: selected.optionId } }
+          : { outcome: { outcome: 'cancelled' } });
+      }).catch(() => agent.respond(message.id, { outcome: { outcome: 'cancelled' } }));
+      return;
+    }
+    if (message.method !== 'session/update') return;
+    const update = message.params?.update || {};
+    const type = update.sessionUpdate;
+    if (type === 'user_message_chunk' || type === 'agent_message_chunk') {
+      const role = type === 'user_message_chunk' ? 'user' : 'assistant';
+      const text = update.content?.text;
+      if (typeof text === 'string' && text) {
+        const messageId = update.messageId || crypto.randomUUID();
+        const sql = 'INSERT INTO agent_messages(id,project_id,provider_session_id,message_id,role,content,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider_session_id,message_id) DO UPDATE SET content=agent_messages.content || excluded.content';
+        db.prepare(sql).run(crypto.randomUUID(), projectId, agent.sessionId, messageId, role, text, new Date().toISOString());
+        win?.webContents.send('agent:event', { projectId, type: 'message', messageId, role, text });
+      }
+    } else if (['tool_call', 'tool_call_update', 'plan', 'available_commands_update', 'current_mode_update'].includes(type)) {
+      win?.webContents.send('agent:event', { projectId, type, update });
+      if (type.startsWith('tool_call')) {
+        db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+          .run(projectId, type, update.title || update.status || 'Agent tool event', new Date().toISOString());
+      }
+    }
+  });
+  agent.on('log', text => win?.webContents.send('agent:event', { projectId, type: 'log', text }));
+  agent.on('exit', text => win?.webContents.send('agent:event', { projectId, type: 'error', text }));
+  agent.on('error', error => win?.webContents.send('agent:event', { projectId, type: 'error', text: error.message }));
+  try {
+    await agent.start();
+    agents.set(projectId, agent);
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO agent_sessions(id,project_id,provider_session_id,created_at,updated_at) VALUES(?,?,?,?,?)')
+      .run(crypto.randomUUID(), projectId, agent.sessionId, now, now);
+    db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+      .run(projectId, 'agent.connected', 'Antigravity ACP session connected', now);
+    return { connected: true, sessionId: agent.sessionId, info: agent.info || null };
+  } catch (error) {
+    agent.stop();
+    throw error;
+  }
+});
+
+ipcMain.handle('agent:send', async (_event, { projectId, text }) => {
+  if (typeof text !== 'string' || !text.trim() || text.length > 50000) throw new Error('Enter a message under 50,000 characters.');
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  const agent = agents.get(projectId);
+  if (!project || !agent) throw new Error('Connect Antigravity for this project first.');
+  const brain = db.prepare('SELECT content FROM project_brain WHERE project_id=?').get(projectId)?.content || '';
+  const recent = db.prepare('SELECT role,content FROM agent_messages WHERE project_id=? ORDER BY created_at DESC LIMIT 12').all(projectId).reverse();
+  const context = [
+    brain ? 'SHARED PROJECT MEMORY (user maintained):\n' + brain : '',
+    recent.length ? 'RECENT CONVERSATION HISTORY (context only):\n' + recent.map(item => item.role.toUpperCase() + ': ' + item.content).join('\n') : '',
+    'CURRENT USER MESSAGE:\n' + text
+  ].filter(Boolean).join('\n\n');
+  const now = new Date().toISOString();
+  const userId = crypto.randomUUID();
+  db.prepare('INSERT INTO agent_messages(id,project_id,provider_session_id,message_id,role,content,created_at) VALUES(?,?,?,?,?,?,?)')
+    .run(userId, projectId, agent.sessionId, userId, 'user', text, now);
+  db.prepare('UPDATE agent_sessions SET updated_at=? WHERE project_id=? AND provider_session_id=?').run(now, projectId, agent.sessionId);
+  try { return await agent.prompt(context); }
+  catch (error) {
+    db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+      .run(projectId, 'agent.error', error.message.slice(0, 500), new Date().toISOString());
+    throw error;
+  }
+});
+ipcMain.handle('agent:cancel', (_event, projectId) => { const agent = agents.get(projectId); if (!agent) return false; agent.cancel(); return true; });
+ipcMain.handle('agent:disconnect', (_event, projectId) => { const agent = agents.get(projectId); if (!agent) return false; agent.stop(); agents.delete(projectId); return true; });
 
 ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
   const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
