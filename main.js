@@ -240,11 +240,11 @@ ipcMain.handle('git:status', async (_event, projectId) => {
   const [branch, status, diff] = await Promise.all([
     gitCommand(projectId, ['branch', '--show-current']),
     gitCommand(projectId, ['status', '--short']),
-    gitCommand(projectId, ['diff', '--stat'])
+    gitCommand(projectId, ['diff', '--stat', 'HEAD'])
   ]);
   return { branch: branch.trim() || '(detached HEAD)', status, diff };
 });
-ipcMain.handle('git:diff', async (_event, projectId) => gitCommand(projectId, ['diff', '--']));
+ipcMain.handle('git:diff', async (_event, projectId) => gitCommand(projectId, ['diff', 'HEAD', '--']));
 ipcMain.handle('git:commit', async (_event, { projectId, message }) => {
   if (typeof message !== 'string' || !message.trim() || message.length > 200) throw new Error('Enter a commit message (up to 200 characters).');
   const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
