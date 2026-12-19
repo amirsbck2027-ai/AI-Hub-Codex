@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld('hub', {
   openPath: path => ipcRenderer.invoke('shell:open', path),
   onTerminalData: callback => ipcRenderer.on('terminal:data', (_event, data) => callback(data)),
   onTerminalExit: callback => ipcRenderer.on('terminal:exit', (_event, data) => callback(data)),
-  onAgentEvent: callback => ipcRenderer.on('agent:event', (_event, data) => callback(data))
+  onAgentEvent: callback => ipcRenderer.on('agent:event', (_event, data) => callback(data)),
+  onExpoQr: callback => ipcRenderer.on('expo:qr', (_event, data) => callback(data))
 });
