@@ -1,7 +1,8 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn, execFile } = require('node:child_process');\nconst { promisify } = require('node:util');\nconst execFileAsync = promisify(execFile);
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');\nconst execFileAsync = promisify(execFile);
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 const { AntigravityACP } = require('./agent/antigravity-acp');
@@ -127,7 +128,8 @@ ipcMain.handle('project:brain:save', (_event, { projectId, content }) => {
 });
 ipcMain.handle('project:activity', (_event, projectId) => db.prepare('SELECT kind,detail,created_at FROM activity WHERE project_id=? ORDER BY id DESC LIMIT 50').all(projectId));
 
-ipcMain.handle('agent:status', (_event, projectId) => { const agent = agents.get(projectId); return agent ? { connected: true, info: agent.info || null } : { connected: false }; });\nipcMain.handle('agent:messages', (_event, projectId) =>
+ipcMain.handle('agent:status', (_event, projectId) => { const agent = agents.get(projectId); return agent ? { connected: true, info: agent.info || null } : { connected: false }; });
+ipcMain.handle('agent:messages', (_event, projectId) =>
   db.prepare('SELECT role,content,created_at FROM agent_messages WHERE project_id=? ORDER BY created_at ASC LIMIT 300').all(projectId));
 
 ipcMain.handle('agent:start', async (_event, projectId) => {
