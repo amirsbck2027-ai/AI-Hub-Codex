@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');\nconst { promisify } = require('node:util');\nconst execFileAsync = promisify(execFile);
 const crypto = require('node:crypto');
 const Database = require('better-sqlite3');
 const { AntigravityACP } = require('./agent/antigravity-acp');
@@ -221,6 +221,65 @@ ipcMain.handle('agent:send', async (_event, { projectId, text }) => {
 });
 ipcMain.handle('agent:cancel', (_event, projectId) => { const agent = agents.get(projectId); if (!agent) return false; agent.cancel(); return true; });
 ipcMain.handle('agent:disconnect', (_event, projectId) => { const agent = agents.get(projectId); if (!agent) return false; agent.stop(); agents.delete(projectId); return true; });
+
+async function gitCommand(projectId, args) {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  try {
+    const { stdout } = await execFileAsync('git', args, { cwd: project.root, windowsHide: true, maxBuffer: 2_000_000, timeout: 30000 });
+    return stdout;
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('Git was not found. Install Git for Windows and restart AI Hub Codex.');
+    throw new Error((error.stderr || error.message || 'Git command failed').trim().slice(0, 4000));
+  }
+}
+ipcMain.handle('git:status', async (_event, projectId) => {
+  const [branch, status, diff] = await Promise.all([
+    gitCommand(projectId, ['branch', '--show-current']),
+    gitCommand(projectId, ['status', '--short']),
+    gitCommand(projectId, ['diff', '--stat'])
+  ]);
+  return { branch: branch.trim() || '(detached HEAD)', status, diff };
+});
+ipcMain.handle('git:diff', async (_event, projectId) => gitCommand(projectId, ['diff', '--']));
+ipcMain.handle('git:commit', async (_event, { projectId, message }) => {
+  if (typeof message !== 'string' || !message.trim() || message.length > 200) throw new Error('Enter a commit message (up to 200 characters).');
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const status = await gitCommand(projectId, ['status', '--short']);
+  if (!status.trim()) throw new Error('There are no changed files to commit.');
+  const approval = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Commit project changes?',
+    message: message.trim(),
+    detail: 'All non-ignored changes in ' + project.root + ' will be staged and committed.\\n\\n' + status.slice(0, 5000),
+    buttons: ['Commit changes', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true
+  });
+  if (approval.response !== 0) return { cancelled: true };
+  await gitCommand(projectId, ['add', '-A']);
+  const result = await gitCommand(projectId, ['commit', '-m', message.trim()]);
+  db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+    .run(projectId, 'git.commit', 'Local commit created', new Date().toISOString());
+  return { output: result.slice(0, 4000) };
+});
+ipcMain.handle('git:push', async (_event, projectId) => {
+  const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
+  if (!project) throw new Error('Project not found');
+  const remote = await gitCommand(projectId, ['remote', 'get-url', 'origin']);
+  if (!remote.trim()) throw new Error('No origin remote is configured.');
+  const branch = (await gitCommand(projectId, ['branch', '--show-current'])).trim();
+  if (!branch) throw new Error('Create or select a branch before pushing.');
+  const approval = await dialog.showMessageBox(win, {
+    type: 'warning', title: 'Push branch to GitHub?',
+    message: branch + ' → origin',
+    detail: 'This sends your committed work to the configured remote. Check the remote and branch before continuing.\\n\\n' + remote.trim(),
+    buttons: ['Push branch', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true
+  });
+  if (approval.response !== 0) return { cancelled: true };
+  const output = await gitCommand(projectId, ['push', '-u', 'origin', branch]);
+  db.prepare('INSERT INTO activity(project_id,kind,detail,created_at) VALUES(?,?,?,?)')
+    .run(projectId, 'git.push', 'Pushed current branch to origin', new Date().toISOString());
+  return { output: output.slice(0, 4000) || 'Push completed.' };
+});
 
 ipcMain.handle('terminal:run', async (_event, { projectId, command }) => {
   const project = db.prepare('SELECT * FROM projects WHERE id=?').get(projectId);
