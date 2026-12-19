@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('hub', {
   listFiles: root => ipcRenderer.invoke('files:list', root),
   getBrain: projectId => ipcRenderer.invoke('project:brain:get', projectId),
   saveBrain: value => ipcRenderer.invoke('project:brain:save', value),
-  getActivity: projectId => ipcRenderer.invoke('project:activity', projectId),\n  startAgent: projectId => ipcRenderer.invoke('agent:start', projectId),\n  sendAgentMessage: value => ipcRenderer.invoke('agent:send', value),\n  cancelAgent: projectId => ipcRenderer.invoke('agent:cancel', projectId),\n  disconnectAgent: projectId => ipcRenderer.invoke('agent:disconnect', projectId),\n  getAgentMessages: projectId => ipcRenderer.invoke('agent:messages', projectId),
+  getActivity: projectId => ipcRenderer.invoke('project:activity', projectId),\n  startAgent: projectId => ipcRenderer.invoke('agent:start', projectId),\n  sendAgentMessage: value => ipcRenderer.invoke('agent:send', value),\n  cancelAgent: projectId => ipcRenderer.invoke('agent:cancel', projectId),\n  disconnectAgent: projectId => ipcRenderer.invoke('agent:disconnect', projectId),\n  getAgentMessages: projectId => ipcRenderer.invoke('agent:messages', projectId),\n  getAgentStatus: projectId => ipcRenderer.invoke('agent:status', projectId),
   runCommand: value => ipcRenderer.invoke('terminal:run', value),
   stopCommand: id => ipcRenderer.invoke('terminal:stop', id),
   saveHandoff: value => ipcRenderer.invoke('project:handoff', value),
